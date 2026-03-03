@@ -1,0 +1,43 @@
+nga:
+  # 登录 Cookie，从浏览器开发者工具中复制
+  # 必填字段：ngaPassportUid 和 ngaPassportCid
+  cookie: "Hm_lvt_01c4614f24e14020e036f4c3597aa059=1771896904,1772244782; HMACCOUNT=94DFF28641C09936; HM_tbj=3s54in%7C1hc.u0; ngacn0comUserInfo=%25C2%25E9%25CE%25DF%25BA%25FE%25C2%25E9%25C2%25E9%25C2%25E9%25B5%25C4%09%25E9%25BA%25BB%25E8%258A%259C%25E6%25B9%2596%25E9%25BA%25BB%25E9%25BA%25BB%25E9%25BA%25BB%25E7%259A%2584%0939%0939%09%0910%09500%094%090%090%0961_3; ngacn0comUserInfoCheck=390f06aa993e859718964491694aed9a; ngacn0comInfoCheckTime=1772520641; ngaPassportUid=63654614; ngaPassportUrlencodedUname=%25C2%25E9%25CE%25DF%25BA%25FE%25C2%25E9%25C2%25E9%25C2%25E9%25B5%25C4; ngaPassportCid=X97fdp6md4ju6cnkqsf9aqvp82c7svdfkrkppd85; lastvisit=1772520865; lastpath=/thread.php?fid=843; bbsmisccookies=%7B%22pv_count_for_insad%22%3A%7B0%3A-180%2C1%3A1772539507%7D%2C%22insad_views%22%3A%7B0%3A2%2C1%3A1772539507%7D%2C%22uisetting%22%3A%7B0%3A%22h%22%2C1%3A1772521165%7D%7D; Hm_lpvt_01c4614f24e14020e036f4c3597aa059=1772520866"
+
+  # 要监控的帖子列表
+  topics:
+    - tid: "45502551"           # 帖子 ID（URL 中的 tid 参数）
+      title: "[讨论] 又到了一年一度适合炒短的季节了,开个实盘贴记录一下自己"
+      watch_uids:               # 要监控的用户 UID（NGA 数字 UID）
+        - "370218"
+        - "26529713"
+    - tid: "45974302"           # 帖子 ID（URL 中的 tid 参数）
+      title: "自立自强，科学技术打头阵"
+      watch_uids:               # 要监控的用户 UID（NGA 数字 UID）
+        - "150058"
+    # 可添加更多帖子
+    # - tid: "87654321"
+    #   title: "另一个帖子"
+    #   watch_uids:
+    #     - "33333333"
+
+  # 轮询间隔（秒），建议不低于 60 秒
+  poll_interval: 60
+
+  # 请求超时（秒）
+  request_timeout: 15
+
+bark:
+  # Bark 服务器地址（使用官方服务器无需修改）
+  server: "https://api.day.app"
+  # Bark App 中的 Key
+  key: "cTypeT7jPMrsHhu5SS7Ts"
+  # 推送声音（可选）
+  sound: "default"
+  # 推送图标（可选，URL）
+  icon: ""
+  # 推送分组（可选）
+  group: "NGA监控"
+
+log:
+  level: "INFO"   # DEBUG / INFO / WARNING / ERROR
+  file: "nga_monitor.log"
