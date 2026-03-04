@@ -82,7 +82,8 @@ def check_topic(
 
         success = bark.push_reply(reply, topic_title)
         if success:
-            storage.mark_pushed(reply.pid, tid)
+            # 记录推送内容，便于 Web 仪表盘查看
+            storage.mark_pushed(reply.pid, tid, reply.short_content)
             pushed_count += 1
             # 更新 last_pid 为已处理的最大 pid
             if latest_pid is None or int(reply.pid) > int(latest_pid):
@@ -150,6 +151,12 @@ def run(config: dict):
                     logging.critical(msg)
                     bark.push_error(msg)
                     consecutive_errors = 0  # 重置，避免推送风暴
+
+        # 更新监控进程心跳，供 Web 仪表盘检测服务状态
+        try:
+            storage.touch_heartbeat()
+        except Exception as e:
+            logging.error(f"更新监控心跳失败: {e}", exc_info=True)
 
         logging.info(f"本轮检查完毕，等待 {poll_interval}s 后继续...")
         time.sleep(poll_interval)

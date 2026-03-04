@@ -4,6 +4,7 @@ NGA Monitor Web 仪表盘
 """
 
 import os
+import time
 from pathlib import Path
 
 import yaml
@@ -35,6 +36,7 @@ def api_status():
     storage = Storage(db_path=DB_PATH)
 
     topic_states = {s["tid"]: s for s in storage.get_topic_states()}
+    heartbeat = storage.get_heartbeat()
 
     topics = []
     for t in topics_cfg:
@@ -51,6 +53,8 @@ def api_status():
     return {
         "topics": topics,
         "poll_interval": config.get("nga", {}).get("poll_interval", 60),
+        "heartbeat": heartbeat,
+        "server_time": int(time.time()),
     }
 
 
@@ -86,7 +90,10 @@ def get_dashboard_html() -> str:
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; margin: 0; padding: 1.5rem; background: #f5f5f5; color: #333; }
     .container { max-width: 800px; margin: 0 auto; }
     h1 { font-size: 1.5rem; margin-bottom: 0.5rem; color: #1a1a2e; }
-    .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 0.25rem; }
+    .status-line { font-size: 0.85rem; margin-bottom: 1.25rem; }
+    .status-ok { color: #1b8a3c; }
+    .status-warn { color: #c27a00; }
     .card { background: #fff; border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .card h2 { font-size: 1rem; margin: 0 0 1rem 0; color: #444; border-bottom: 1px solid #eee; padding-bottom: 0.5rem; }
     .topic { padding: 0.75rem 0; border-bottom: 1px solid #f0f0f0; }
@@ -97,18 +104,22 @@ def get_dashboard_html() -> str:
     .topic-meta a:hover { text-decoration: underline; }
     .push-item { padding: 0.6rem 0; border-bottom: 1px solid #f5f5f5; font-size: 0.9rem; }
     .push-item:last-child { border-bottom: none; }
-    .push-time { color: #999; font-size: 0.8rem; }
+    .push-time { color: #999; font-size: 0.8rem; margin-right: 0.5rem; }
     .push-link { color: #4a90d9; text-decoration: none; }
     .push-link:hover { text-decoration: underline; }
     .empty { color: #999; font-style: italic; }
     .badge { display: inline-block; font-size: 0.7rem; padding: 0.15rem 0.4rem; background: #e8f4fc; color: #2a7ab8; border-radius: 4px; margin-left: 0.5rem; }
     .refresh { font-size: 0.85rem; color: #666; margin-top: 1rem; }
+    .btn-show { margin-left: 0.5rem; font-size: 0.8rem; padding: 0.1rem 0.4rem; border-radius: 4px; border: 1px solid #ddd; background: #fafafa; cursor: pointer; }
+    .btn-show:hover { background: #f0f0f0; }
+    .push-content { margin-top: 0.25rem; font-size: 0.85rem; color: #444; background: #fafafa; border-radius: 4px; padding: 0.5rem 0.75rem; white-space: pre-wrap; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>NGA 回复监控</h1>
     <p class="subtitle">监控指定帖子中目标用户的新回复，通过 Bark 推送到 iPhone</p>
+    <p id="status-line" class="status-line">状态加载中...</p>
 
     <div class="card">
       <h2>监控中的帖子</h2>
@@ -124,10 +135,10 @@ def get_dashboard_html() -> str:
 
   <script>
     const NGA_BASE = 'https://bbs.nga.cn/read.php';
-    function fmtTime(s) {
-      if (!s) return '-';
-      const d = new Date(s);
-      return isNaN(d) ? s : d.toLocaleString('zh-CN');
+    function fmtTimeTs(ts) {
+      if (!ts) return '-';
+      const d = new Date(ts * 1000);
+      return isNaN(d) ? '-' : d.toLocaleString('zh-CN');
     }
     async function load() {
       try {
@@ -136,6 +147,31 @@ def get_dashboard_html() -> str:
           fetch(base + 'api/status').then(r => r.json()),
           fetch(base + 'api/recent?limit=20').then(r => r.json())
         ]);
+
+        // 监控进程状态
+        const statusEl = document.getElementById('status-line');
+        if (statusEl) {
+          let text = '监控服务状态未知';
+          let cls = 'status-line status-warn';
+          const hb = status.heartbeat;
+          if (hb && hb.beat_ts) {
+            const now = status.server_time || Math.floor(Date.now() / 1000);
+            const diff = now - hb.beat_ts;
+            const threshold = (status.poll_interval || 60) * 3 + 60;
+            const lastStr = fmtTimeTs(hb.beat_ts);
+            if (diff <= threshold) {
+              text = `监控服务：正常（最近心跳 ${lastStr}）`;
+              cls = 'status-line status-ok';
+            } else {
+              text = `监控服务：可能已停止（最近心跳 ${lastStr}）`;
+            }
+          } else {
+            text = '监控服务：尚未上报心跳，请确认监控进程已启动';
+          }
+          statusEl.textContent = text;
+          statusEl.className = cls;
+        }
+
         document.getElementById('topics').innerHTML = status.topics.length
           ? status.topics.map(t => `
             <div class="topic">
@@ -150,10 +186,24 @@ def get_dashboard_html() -> str:
         document.getElementById('recent').innerHTML = recent.pushes.length
           ? recent.pushes.map(p => `
             <div class="push-item">
-              <span class="push-time">${fmtTime(p.pushed_at)}</span>
+              <span class="push-time">${fmtTimeTs(p.pushed_at_ts)}</span>
               <a class="push-link" href="${p.url}" target="_blank">${escapeHtml(p.topic_title)} #${p.pid}</a>
+              ${p.content ? `<button class="btn-show" data-pid="${p.pid}">查看内容</button>` : ''}
+              ${p.content ? `<div class="push-content" id="content-${p.pid}" style="display:none;">${escapeHtml(p.content)}</div>` : ''}
             </div>`).join('')
           : '<p class="empty">暂无推送记录</p>';
+
+        // 绑定“查看内容”按钮
+        document.querySelectorAll('.btn-show').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-pid');
+            const el = document.getElementById('content-' + pid);
+            if (!el) return;
+            const visible = el.style.display === 'block';
+            el.style.display = visible ? 'none' : 'block';
+            btn.textContent = visible ? '查看内容' : '收起内容';
+          });
+        });
       } catch (e) {
         document.getElementById('topics').innerHTML = '<p class="empty">加载失败</p>';
         document.getElementById('recent').innerHTML = '<p class="empty">加载失败</p>';
